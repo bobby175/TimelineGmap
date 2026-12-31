@@ -179,6 +179,22 @@ html, body {
   font-size: 13px;
 }
 
+.empty-card .btn-link {
+  background: transparent;
+  border: none;
+  padding: 4px 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.empty-card .btn-link:hover {
+  background: transparent;
+  color: #eb9354;
+}
+
 /* Live Info Strip */
 .live-strip {
   display: flex;
@@ -492,28 +508,183 @@ html, body {
   color: #f0a1a1;
 }
 
-.hint-details {
-  margin-top: 1px;
-}
-
-.hint-details summary {
+.btn-guide {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 6px;
+  width: 100%;
+  background: transparent;
+  border: 1px dashed var(--border-hi);
+  color: var(--text-soft);
+  padding: 6px 8px;
   font-size: 11px;
-  color: var(--muted);
-  cursor: pointer;
-  user-select: none;
+  font-weight: 500;
+  border-radius: 6px;
+  text-align: left;
 }
 
-.hint-details summary:hover {
+.btn-guide svg {
+  color: var(--accent);
+  flex-shrink: 0;
+}
+
+.btn-guide:hover {
+  background: var(--input);
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+/* Modal Panduan Ekspor Google Maps Timeline */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: rgba(8, 8, 7, 0.76);
+  backdrop-filter: blur(5px);
+  -webkit-backdrop-filter: blur(5px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.guide-dialog {
+  width: min(100%, 510px);
+  max-height: 88dvh;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  border: 1px solid var(--border-hi);
+  border-radius: 12px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+  overflow: hidden;
+}
+
+.guide-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 15px 16px 12px;
+  background: #141412;
+  border-bottom: 1px solid var(--border);
+}
+
+.guide-head h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.guide-head p {
+  margin: 3px 0 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.guide-close {
+  padding: 5px 9px;
+  min-width: 32px;
+  line-height: 1;
+}
+
+.guide-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  padding: 10px 16px 0;
+}
+
+.guide-tab {
+  background: var(--input);
+  border: 1px solid var(--border);
+  color: var(--muted);
+  padding: 8px 10px;
+  font-size: 12.5px;
+  font-weight: 600;
+  border-radius: 7px;
+}
+
+.guide-tab:hover {
+  background: var(--hover);
   color: var(--text-soft);
 }
 
-.hint-details small {
-  display: block;
-  margin-top: 5px;
-  padding: 6px 8px;
+.guide-tab.active {
+  background: var(--ink-bg);
+  border-color: var(--ink-bg);
+  color: var(--ink-fg);
+}
+
+.guide-body {
+  padding: 12px 16px 16px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.guide-pane {
+  display: none;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.guide-pane.active {
+  display: flex;
+}
+
+.guide-steps {
+  margin: 0;
+  padding-left: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--text-soft);
+}
+
+.guide-steps li::marker {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.guide-steps b {
+  color: var(--text);
+}
+
+.guide-steps code,
+.guide-tip code,
+.guide-foot code {
+  background: #252420;
+  color: #e5b783;
+  padding: 1px 5px;
+  border-radius: 4px;
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 11.5px;
+}
+
+.guide-tip {
   background: var(--input);
-  border-radius: 6px;
   border: 1px solid var(--border);
+  border-left: 3px solid var(--accent);
+  border-radius: 7px;
+  padding: 9px 11px;
+  font-size: 12px;
+  line-height: 1.48;
+  color: var(--text-soft);
+}
+
+.guide-tip b {
+  color: var(--text);
+}
+
+.guide-foot {
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
 }
 
 /* Form Fields & Compact Slider Grids */
@@ -850,11 +1021,14 @@ small {
     max-height: 52vh;
   }
 
-  .empty-overlay { padding: 12px; }
-  .empty-card { padding: 16px 16px; gap: 8px; max-width: 340px; }
-  .empty-mark { width: 36px; height: 36px; }
-  .empty-card h2 { font-size: 15px; }
-  .empty-card p { font-size: 11.5px; }
+  .empty-overlay { padding: 8px; }
+  .empty-card { padding: 11px 14px; gap: 5px; max-width: 340px; }
+  .empty-mark { width: 28px; height: 28px; border-radius: 7px; }
+  .empty-mark svg { width: 16px; height: 16px; }
+  .empty-card h2 { font-size: 14px; }
+  .empty-card p { font-size: 11px; line-height: 1.38; }
+  .empty-card button { padding: 7px 14px; font-size: 12px; }
+  .empty-card .btn-link { padding: 2px 6px; font-size: 11px; }
   .empty-card small { display: none; }
 
   .live-strip {

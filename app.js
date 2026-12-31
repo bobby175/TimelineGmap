@@ -52,13 +52,18 @@
     return (meters / 1000).toLocaleString("id-ID", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
   }
   function modeLabel(type) {
-    switch (type) {
+    const key = String(type || "").trim().toUpperCase().replace(/\s+/g, "_");
+    switch (key) {
       case "MOTORCYCLING": return "Sepeda Motor";
       case "IN_PASSENGER_VEHICLE": return "Mobil";
       case "WALKING": return "Jalan Kaki";
       case "CYCLING": return "Sepeda";
       case "IN_BUS": return "Bus";
-      case "IN_TRAIN": return "Kereta";
+      case "IN_TRAIN":
+      case "IN_SUBWAY":
+      case "IN_TRAM": return "Kereta";
+      case "FLYING": return "Pesawat";
+      case "IN_FERRY": return "Kapal";
       default: return "Perjalanan";
     }
   }
@@ -2363,8 +2368,12 @@
   }
 
   function parseUploadedTimeline(json, fileName = "Uploaded JSON") {
+    if (!json || typeof json !== "object") {
+      return { sourceName: fileName, hubs: [], trips: [] };
+    }
+
     // Format 1: File simpanan aplikasi ini ({ trips: [...], hubs: [...] })
-    if (Array.isArray(json.trips)) {
+    if (!Array.isArray(json) && Array.isArray(json.trips)) {
       const trips = json.trips
         .filter((t) => Array.isArray(t.pts) && t.pts.length >= 2)
         .map((t, i) => {
@@ -2389,11 +2398,12 @@
     const trips = [];
     const visitCoords = [];
 
-    // Format 2: Google Maps Android Timeline (semanticSegments + rawSignals)
-    if (Array.isArray(json.semanticSegments) && json.semanticSegments.length) {
-      const segs = json.semanticSegments;
+    // Format 2: Google Maps Android (semanticSegments + rawSignals) & iOS (top-level array location-history.json)
+    const segs = Array.isArray(json) ? json : (Array.isArray(json.semanticSegments) ? json.semanticSegments : null);
+    if (segs && segs.length) {
       const tp = [];
       for (const s of segs) {
+        if (!s || typeof s !== "object") continue;
         const segStartMs = parseAnyTimeMs(s.startTime);
         for (const p of s.timelinePath || []) {
           const ll = parseLatLngStr(p.point);
@@ -2412,7 +2422,8 @@
       tp.sort((a, b) => a[0] - b[0]);
 
       const rawPts = [];
-      for (const r of json.rawSignals || []) {
+      const rawSignalsList = Array.isArray(json.rawSignals) ? json.rawSignals : [];
+      for (const r of rawSignalsList) {
         const pos = r.position;
         if (!pos) continue;
         if (pos.accuracyMeters != null && pos.accuracyMeters > 55) continue;
@@ -2917,6 +2928,40 @@
     e.target.value = "";
   };
 
+  // Guide modal (Cara Ekspor Google Maps Timeline Android & iOS)
+  const guideModal = $("guideModal");
+  function setGuideTab(platform) {
+    if (typeof document.querySelectorAll !== "function") return;
+    document.querySelectorAll(".guide-tab").forEach((b) => {
+      const on = b.dataset.guide === platform;
+      b.classList.toggle("active", on);
+      b.setAttribute("aria-selected", on ? "true" : "false");
+    });
+    document.querySelectorAll(".guide-pane").forEach((p) => {
+      p.classList.toggle("active", p.dataset.guidePane === platform);
+    });
+  }
+  function openGuideModal() {
+    if (!guideModal) return;
+    const isIOS = typeof navigator !== "undefined" && /iPad|iPhone|iPod/i.test(navigator.userAgent || "");
+    setGuideTab(isIOS ? "ios" : "android");
+    guideModal.classList.remove("hidden");
+  }
+  function closeGuideModal() {
+    if (guideModal) guideModal.classList.add("hidden");
+  }
+  if ($("openGuideBtn")) $("openGuideBtn").onclick = openGuideModal;
+  if ($("emptyGuideBtn")) $("emptyGuideBtn").onclick = openGuideModal;
+  if ($("closeGuideBtn")) $("closeGuideBtn").onclick = closeGuideModal;
+  if (guideModal) {
+    guideModal.onclick = (e) => { if (e.target === guideModal) closeGuideModal(); };
+  }
+  if (typeof document.querySelectorAll === "function") {
+    document.querySelectorAll(".guide-tab").forEach((b) => {
+      b.onclick = () => setGuideTab(b.dataset.guide);
+    });
+  }
+
   // Drag & Drop JSON anywhere on the page
   const appRoot = $("appRoot");
   window.addEventListener("dragover", (e) => {
@@ -2934,6 +2979,10 @@
   });
 
   window.addEventListener("keydown", (e) => {
+    if (e.code === "Escape" && guideModal && !guideModal.classList.contains("hidden")) {
+      closeGuideModal();
+      return;
+    }
     if (["INPUT", "SELECT", "TEXTAREA"].includes(e.target.tagName)) return;
     if (e.code === "Space") {
       e.preventDefault();

@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=20261231_17" />
+  <link rel="stylesheet" href="style.css?v=20261231_19" />
 </head>
 <body>
   <div class="app" id="appRoot">
@@ -36,7 +36,8 @@
             <h2>Belum Ada Linimasa Dimuat</h2>
             <p>Pilih file <code>.json</code> Google Maps Timeline atau file linimasa simpanan Anda untuk membuat video peta citra satelit.</p>
             <button type="button" id="emptyPickBtn" class="primary">Pilih File Linimasa (.json)</button>
-            <small>Atau tarik &amp; lepas file JSON ke halaman ini.<br />Mendukung <code>semanticSegments</code>, <code>timelineObjects</code>, <code>Records.json</code>, dan file simpanan <code>.json</code>.</small>
+            <button type="button" id="emptyGuideBtn" class="btn-link">Cara mendapatkan file Timeline (Android &amp; iOS)</button>
+            <small>Atau tarik &amp; lepas file JSON ke halaman ini.<br />Mendukung <code>Timeline.json</code> (Android), <code>location-history.json</code> (iOS), dan Google Takeout.</small>
           </div>
         </div>
       </div>
@@ -106,10 +107,10 @@
               <button type="button" id="saveJsonBtn" class="btn-sub" title="Simpan linimasa aktif ke .json">Simpan</button>
               <button type="button" id="clearBtn" class="btn-sub btn-danger" title="Kosongkan linimasa">✕</button>
             </div>
-            <details class="hint-details">
-              <summary>Tips pilih file di HP Android</summary>
-              <small>Pilih langsung dari <b>Penyimpanan Internal → Download</b> (hindari tab <i>Terbaru</i>). Bisa juga ubah nama <code>.json</code> menjadi <code>.txt</code> lalu pilih lagi.</small>
-            </details>
+            <button type="button" id="openGuideBtn" class="btn-guide">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+              <span>Cara ekspor Timeline Google Maps (Android &amp; iOS)</span>
+            </button>
           </div>
 
           <div class="media-slot">
@@ -219,9 +220,60 @@
     </aside>
   </div>
 
+  <!-- Modal Panduan Ekspor Google Maps Timeline (Android & iOS) -->
+  <div class="modal-backdrop hidden" id="guideModal" role="dialog" aria-modal="true" aria-labelledby="guideModalTitle">
+    <div class="guide-dialog">
+      <div class="guide-head">
+        <div>
+          <h2 id="guideModalTitle">Cara Mendapatkan File Google Maps Timeline</h2>
+          <p>Ekspor langsung dari HP — file diproses 100% lokal di browser Anda.</p>
+        </div>
+        <button type="button" id="closeGuideBtn" class="btn-sub guide-close" aria-label="Tutup panduan">✕</button>
+      </div>
+
+      <div class="guide-tabs" role="tablist" aria-label="Pilih perangkat">
+        <button type="button" class="guide-tab active" data-guide="android" role="tab" aria-selected="true">Android</button>
+        <button type="button" class="guide-tab" data-guide="ios" role="tab" aria-selected="false">iPhone / iOS</button>
+      </div>
+
+      <div class="guide-body">
+        <div class="guide-pane active" data-guide-pane="android">
+          <ol class="guide-steps">
+            <li>Buka <b>Setelan (Settings)</b> di HP Android Anda.</li>
+            <li>Pilih <b>Lokasi (Location)</b> → <b>Layanan lokasi (Location services)</b> → <b>Linimasa (Timeline)</b>.<br /><small>Di sebagian HP Samsung/Xiaomi: <b>Setelan</b> → <b>Google</b> → <b>Semua layanan</b> → <b>Lokasi</b> → <b>Linimasa</b>.</small></li>
+            <li>Pilih akun Google Anda, lalu ketuk <b>Ekspor data Linimasa (Export Timeline data)</b>.</li>
+            <li>Ketuk <b>Lanjutkan (Continue)</b> dan simpan file <code>Timeline.json</code> ke folder <b>Download / Unduhan</b>.</li>
+            <li>Kembali ke halaman ini, ketuk <b>Pilih Linimasa</b>, lalu pilih file <code>Timeline.json</code> tersebut.</li>
+          </ol>
+          <div class="guide-tip">
+            <b>Tips Android (jika file terbaca 0 KB):</b> pilih file langsung lewat menu <b>☰ → Penyimpanan Internal → Download</b> (hindari tab <i>Terbaru / Recent</i> atau Google Drive). Jika masih 0 KB, ubah nama file dari <code>.json</code> menjadi <code>.txt</code> lalu pilih ulang.
+          </div>
+        </div>
+
+        <div class="guide-pane" data-guide-pane="ios">
+          <ol class="guide-steps">
+            <li>Buka aplikasi <b>Google Maps</b> di iPhone Anda.</li>
+            <li>Ketuk <b>foto profil</b> di pojok kanan atas, lalu pilih <b>Linimasa Anda (Your Timeline)</b>.</li>
+            <li>Ketuk ikon titik tiga (<b>⋯</b>) di pojok kanan atas → pilih <b>Setelan lokasi &amp; privasi (Location &amp; privacy settings)</b>.</li>
+            <li>Gulir ke bawah, lalu ketuk <b>Ekspor data Linimasa (Export Timeline data)</b>.</li>
+            <li>Pilih <b>Simpan ke File (Save to Files)</b> (misalnya di folder <i>Di iPhone Saya / Downloads</i>) — akan tersimpan file <code>location-history.json</code>.</li>
+            <li>Kembali ke halaman ini, ketuk <b>Pilih Linimasa</b>, lalu pilih file <code>location-history.json</code> dari aplikasi <b>File (Files)</b>.</li>
+          </ol>
+          <div class="guide-tip">
+            <b>Catatan iOS:</b> pastikan fitur <b>Linimasa (Timeline)</b> sudah aktif di aplikasi Google Maps sebelum mengekspor. Format <code>location-history.json</code> bawaan iPhone sudah didukung penuh.
+          </div>
+        </div>
+
+        <div class="guide-foot">
+          <small><b>Arsip lama Google Takeout:</b> file <code>Records.json</code> atau file bulanan <code>timelineObjects</code> (seperti <code>2024_OCTOBER.json</code>) dari <code>takeout.google.com</code> juga dapat langsung dimuat.</small>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <audio id="bgAudio" preload="auto"></audio>
-  <script src="trips_data.js?v=20261231_17"></script>
-  <script src="mp4_fix.js?v=20261231_17"></script>
-  <script src="app.js?v=20261231_17"></script>
+  <script src="trips_data.js?v=20261231_19"></script>
+  <script src="mp4_fix.js?v=20261231_19"></script>
+  <script src="app.js?v=20261231_19"></script>
 </body>
 </html>
