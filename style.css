@@ -634,6 +634,25 @@ input[type="range"] {
   flex-shrink: 0;
 }
 
+.inline-field {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.inline-field label {
+  flex-shrink: 0;
+  font-size: 11.5px;
+}
+
+.inline-field select {
+  flex: 1;
+  min-width: 0;
+  padding: 5px 8px;
+  font-size: 11.5px;
+}
+
 /* Buttons */
 button {
   background: #242420;
@@ -927,6 +946,11 @@ small {
   .chk-pill {
     min-height: 40px;
     font-size: 11.5px;
+  }
+
+  .inline-field select {
+    min-height: 38px;
+    font-size: 12.5px;
   }
 
   /* Fixed Mobile Bottom Record Dock */

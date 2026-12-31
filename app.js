@@ -27,6 +27,10 @@
     const d = new Date(ms);
     return `${d.getDate()} ${BULAN_FULL[d.getMonth()]} ${d.getFullYear()}`;
   }
+  function fmtMonthYear(ms) {
+    const d = new Date(ms);
+    return `${BULAN_FULL[d.getMonth()]} ${d.getFullYear()}`;
+  }
   function fmtDayName(ms) {
     return HARI[new Date(ms).getDay()];
   }
@@ -810,8 +814,18 @@
   let views = { overall: { wx: 0.8135, wy: 0.521, zoom: 11 }, corridor: { wx: 0.8135, wy: 0.521, zoom: 12 } };
   let totalDistM = 0;
   let totalActiveDays = 0;
+  let totalActiveMonths = 0;
+  let timelineSpanDays = 0;
+  let isYearSpan = false;
+  let monthMarkers = [];
   let introDur = 0.6;
   let finaleDur = 1.2;
+
+  function isMonthlyHud() {
+    if (state.hudDateMode === "monthly") return true;
+    if (state.hudDateMode === "daily") return false;
+    return isYearSpan;
+  }
 
   // Precomputed 60Hz camera Look-Up Table (O(1) per frame!)
   let camLutWx = new Float64Array(0);
@@ -1118,6 +1132,9 @@
     let cursorT = introDur;
     let accDist = 0;
     const seenDays = new Set();
+    const seenMonths = new Set();
+    monthMarkers = [];
+    let lastMonthKey = "";
     prepared.forEach((tr, i) => {
       const span = (weights[i] / sumW) * activeSpan;
       tr.t0 = cursorT;
@@ -1129,6 +1146,21 @@
       tr.cumDistAfter = accDist;
       seenDays.add(tr.dayKey);
       tr.daysSoFar = seenDays.size;
+      const mKey = (tr.start || "").slice(0, 7) || (Number.isFinite(tr.startMs) ? new Date(tr.startMs).toISOString().slice(0, 7) : "");
+      if (mKey) {
+        seenMonths.add(mKey);
+        if (mKey !== lastMonthKey) {
+          const dObj = new Date(tr.startMs);
+          monthMarkers.push({
+            key: mKey,
+            label: BULAN[dObj.getMonth()] || mKey.slice(5, 7),
+            t0: tr.t0,
+          });
+          lastMonthKey = mKey;
+        }
+      }
+      tr.monthKey = mKey;
+      tr.monthsSoFar = seenMonths.size;
       tr.tripView = fitBoxToView(tr.minWx, tr.maxWx, tr.minWy, tr.maxWy, 260, 210, 13.6, 6.0);
       tr.isFar = tr.minWy < views.corridor.wy - 0.00055 || tr.maxWy > views.corridor.wy + 0.00055 ||
                  tr.minWx < views.corridor.wx - 0.00085 || tr.maxWx > views.corridor.wx + 0.00085 ||
@@ -1139,6 +1171,12 @@
     activeTrips = prepared;
     totalDistM = accDist;
     totalActiveDays = seenDays.size;
+    totalActiveMonths = seenMonths.size;
+    timelineSpanDays = activeTrips.length >= 2
+      ? Math.max(0, (activeTrips[activeTrips.length - 1].endMs - activeTrips[0].startMs) / 86400000)
+      : 0;
+    // Otomatis deteksi linimasa setahun / panjang (>= 270 hari atau >= 10 bulan unik)
+    isYearSpan = timelineSpanDays >= 270 || totalActiveMonths >= 10;
 
     const emptyEl = $("emptyOverlay");
     if (emptyEl) emptyEl.classList.toggle("hidden", activeTrips.length > 0);
@@ -1705,7 +1743,7 @@
     if (!state.showHud || !activeTrips.length) return;
     const D = state.duration;
     let curDateMs = activeTrips[0].startMs;
-    let curDistM = 0, doneCount = 0, daysCount = 0, curTrip = null;
+    let curDistM = 0, doneCount = 0, daysCount = 0, monthsCount = 0, curTrip = null;
 
     if (active.idx >= 0) {
       curTrip = activeTrips[active.idx];
@@ -1714,17 +1752,21 @@
         curDistM = totalDistM;
         doneCount = activeTrips.length;
         daysCount = totalActiveDays;
+        monthsCount = totalActiveMonths;
       } else {
         curDateMs = lerp(curTrip.startMs, curTrip.endMs, active.frac);
         curDistM = curTrip.cumDistBefore + curTrip.dist * active.frac;
         doneCount = active.idx + 1;
         daysCount = curTrip.daysSoFar;
+        monthsCount = curTrip.monthsSoFar || 1;
       }
     }
 
+    const monthly = isMonthlyHud();
+    const primaryDateText = monthly ? fmtMonthYear(curDateMs) : fmtDateOnlyFull(curDateMs);
     const isPortraitHud = W < 1200;
 
-    // Portrait HUD: minimalis tanpa background sama sekali (Total Jarak -> Tanggal -> Hari Perjalanan)
+    // Portrait HUD: minimalis tanpa background sama sekali (Total Jarak -> Tanggal / Bulan -> Daerah)
     if (isPortraitHud) {
       ctx.save();
       ctx.textAlign = "center";
@@ -1747,14 +1789,13 @@
       ctx.fillStyle = "#ffffff";
       ctx.fillText(distStr, cx, topY);
 
-      // 2. Tanggal perjalanan
-      const dateStr = fmtDateOnlyFull(curDateMs);
+      // 2. Tanggal (atau Bulan & Tahun jika mode Bulanan / linimasa setahun)
       ctx.font = '700 36px "Inter", system-ui, sans-serif';
       ctx.lineWidth = 6;
       ctx.strokeStyle = "rgba(4, 9, 18, 0.82)";
-      ctx.strokeText(dateStr, cx, topY + 90);
+      ctx.strokeText(primaryDateText, cx, topY + 90);
       ctx.fillStyle = "#f1f5f9";
-      ctx.fillText(dateStr, cx, topY + 90);
+      ctx.fillText(primaryDateText, cx, topY + 90);
 
       // 3. Nama tempat / daerah yang sedang dilalui
       let placeLabel = "";
@@ -1812,8 +1853,10 @@
 
     // Top-left floating text (editorial monochrome, tanpa kotak background)
     ctx.textAlign = "left";
-    drawOutlinedText(fmtDateOnlyFull(curDateMs), 48, 38, '700 34px "Inter", system-ui, sans-serif', "#f5f2eb", 6.5);
-    const subClock = landPlace ? `${fmtClock(curDateMs)}  •  ${landPlace}` : fmtClock(curDateMs);
+    drawOutlinedText(primaryDateText, 48, 38, '700 34px "Inter", system-ui, sans-serif', "#f5f2eb", 6.5);
+    const subClock = monthly
+      ? (landPlace ? `Bulan ${monthsCount}/${Math.max(1, totalActiveMonths)}  •  ${landPlace}` : `Bulan ${monthsCount} dari ${Math.max(1, totalActiveMonths)}`)
+      : (landPlace ? `${fmtClock(curDateMs)}  •  ${landPlace}` : fmtClock(curDateMs));
     drawOutlinedText(subClock, 48, 82, '600 21px "JetBrains Mono", Consolas, monospace', "#dcd7cc", 5);
     if (curTrip) {
       ctx.fillStyle = curTrip.color;
@@ -1830,9 +1873,11 @@
     // Top-right floating stats (editorial monochrome + subtle warm tone, tanpa kotak background)
     ctx.textAlign = "right";
     const stats = [
-      { label: "HARI AKTIF", val: `${daysCount}`, color: "#ebe7de", x: W - 48 },
-      { label: "PERJALANAN", val: `${doneCount} / ${activeTrips.length}`, color: "#ebe7de", x: W - 205 },
-      { label: "TOTAL JARAK", val: `${fmtKm(curDistM)} km`, color: "#f5f2eb", x: W - 435 },
+      monthly
+        ? { label: "BULAN AKTIF", val: `${monthsCount} / ${Math.max(1, totalActiveMonths)}`, color: "#ebe7de", x: W - 48 }
+        : { label: "HARI AKTIF", val: `${daysCount}`, color: "#ebe7de", x: W - 48 },
+      { label: "PERJALANAN", val: `${doneCount} / ${activeTrips.length}`, color: "#ebe7de", x: W - (monthly ? 225 : 205) },
+      { label: "TOTAL JARAK", val: `${fmtKm(curDistM)} km`, color: "#f5f2eb", x: W - (monthly ? 455 : 435) },
     ];
     for (const s of stats) {
       drawOutlinedText(s.label, s.x, 38, '600 12.5px "Inter", system-ui, sans-serif', "#c4bfb4", 4);
@@ -1857,6 +1902,24 @@
       ctx.fillRect(x1, trackY + 1, Math.max(2, x2 - x1 - 0.5), trackH - 2);
     }
     ctx.globalAlpha = 1;
+    // In Monthly mode, show subtle floating month ticks (Jan, Feb, Mar, ...) along the timeline bar
+    if (monthly && monthMarkers.length >= 2) {
+      ctx.font = '600 12px "Inter", system-ui, sans-serif';
+      ctx.textBaseline = "bottom";
+      ctx.textAlign = "left";
+      ctx.lineWidth = 3.5;
+      ctx.strokeStyle = "rgba(4, 9, 18, 0.85)";
+      let lastLx = -999;
+      for (const m of monthMarkers) {
+        const mx = trackX + clamp((m.t0 - actStart) / (actEnd - actStart), 0, 1) * trackW;
+        if (mx - lastLx < 52 || mx > trackX + trackW - 36) continue;
+        lastLx = mx;
+        const activeM = m.t0 <= t;
+        ctx.strokeText(m.label, mx, trackY - 7);
+        ctx.fillStyle = activeM ? "#f5f2eb" : "rgba(214, 209, 198, 0.58)";
+        ctx.fillText(m.label, mx, trackY - 7);
+      }
+    }
     const playFrac = clamp((t - actStart) / (actEnd - actStart), 0, 1);
     const px = trackX + playFrac * trackW;
     ctx.fillStyle = "#f5f2eb";
@@ -1947,6 +2010,7 @@
     showLabels: true,
     showHubs: true,
     showHud: false, // Clean map only by default!
+    hudDateMode: "auto", // "auto" (bulanan jika setahun) | "monthly" | "daily"
     recording: false,
     scrubbing: false,
     dirty: true,
@@ -2502,8 +2566,15 @@
       return;
     }
 
+    const years = Array.from(new Set(rawDataset.trips.map((t) => (t.start || "").slice(0, 4)).filter((y) => /^\d{4}$/.test(y)))).sort();
     const months = Array.from(new Set(rawDataset.trips.map((t) => (t.start || "").slice(0, 7)).filter(Boolean))).sort();
     addOpt("all", `Semua Data (${rawDataset.trips.length} perjalanan)`);
+    if (years.length > 1) {
+      for (const y of years) {
+        const cnt = rawDataset.trips.filter((t) => (t.start || "").startsWith(y)).length;
+        addOpt(y, `Tahun ${y} (${cnt} perjalanan)`);
+      }
+    }
     for (const m of months) {
       const [yy, mm] = m.split("-");
       const cnt = rawDataset.trips.filter((t) => (t.start || "").startsWith(m)).length;
@@ -2676,7 +2747,8 @@
       ], 2500);
 
       restart();
-      setStatus(`Berhasil memuat ${parsed.trips.length} perjalanan (${fmtKm(totalDistM)} km) dari ${file.name} (${sizeLabel}).`);
+      const hudAutoNote = isMonthlyHud() ? " • HUD otomatis mode Bulanan" : "";
+      setStatus(`Berhasil memuat ${parsed.trips.length} perjalanan (${fmtKm(totalDistM)} km${hudAutoNote}) dari ${file.name} (${sizeLabel}).`);
     } catch (err) {
       setStatus("Gagal membaca file: " + err.message);
     }
@@ -2784,6 +2856,14 @@
   $("showLabels").onchange = (e) => { state.showLabels = e.target.checked; state.dirty = true; };
   $("showHubs").onchange = (e) => { state.showHubs = e.target.checked; state.dirty = true; };
   $("showHud").onchange = (e) => { state.showHud = e.target.checked; state.dirty = true; };
+  if ($("hudDateMode")) {
+    $("hudDateMode").onchange = (e) => {
+      state.hudDateMode = e.target.value || "auto";
+      state.dirty = true;
+      const eff = isMonthlyHud() ? "Bulanan (Januari 2026)" : "Harian (21 November 2026)";
+      setStatus(`Format HUD: ${state.hudDateMode === "auto" ? `Otomatis → ${eff}` : eff}.`);
+    };
+  }
 
   function clearAudioTrack() {
     bgAudio.pause();

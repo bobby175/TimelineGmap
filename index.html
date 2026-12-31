@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=20261231_16" />
+  <link rel="stylesheet" href="style.css?v=20261231_17" />
 </head>
 <body>
   <div class="app" id="appRoot">
@@ -195,6 +195,15 @@
             <label class="chk-pill"><input type="checkbox" id="showHubs" checked /><span>Lokasi Utama</span></label>
             <label class="chk-pill"><input type="checkbox" id="showHud" /><span>HUD Video</span></label>
           </div>
+
+          <div class="inline-field">
+            <label for="hudDateMode">Format HUD</label>
+            <select id="hudDateMode">
+              <option value="auto" selected>Otomatis (Bulanan jika setahun)</option>
+              <option value="monthly">Bulanan (Januari 2026)</option>
+              <option value="daily">Harian (21 November 2026)</option>
+            </select>
+          </div>
         </section>
       </div>
 
@@ -211,8 +220,8 @@
   </div>
 
   <audio id="bgAudio" preload="auto"></audio>
-  <script src="trips_data.js?v=20261231_16"></script>
-  <script src="mp4_fix.js?v=20261231_16"></script>
-  <script src="app.js?v=20261231_16"></script>
+  <script src="trips_data.js?v=20261231_17"></script>
+  <script src="mp4_fix.js?v=20261231_17"></script>
+  <script src="app.js?v=20261231_17"></script>
 </body>
 </html>
