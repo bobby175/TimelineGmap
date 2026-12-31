@@ -1,0 +1,8 @@
+# Keep private personal timeline exports & local launchers out of git
+*_saved.json
+linimasa-*.json
+Timeline*.json
+Records.json
+buka.bat
+.DS_Store
+Thumbs.db

@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Timeline Perjalanan – Peta Satelit (16:9 &amp; 9:16)</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23161614'/%3E%3Cpath d='M7 22l6-9 5 5 7-10' fill='none' stroke='%23d97736' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3Ccircle cx='25' cy='8' r='2.5' fill='%23f0ede6'/%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css?v=20261231_16" />
+</head>
+<body>
+  <div class="app" id="appRoot">
+    <!-- Left / Top: Live Map Preview & Playback Transport -->
+    <main class="viewport">
+      <div class="mobile-topbar">
+        <div class="mobile-brand">
+          <span class="mobile-title">Timeline Satelit</span>
+          <span id="datasetMetaMobile" class="mobile-meta">Belum ada linimasa dimuat</span>
+        </div>
+      </div>
+
+      <div class="stage-wrap" id="stageWrap" title="Klik untuk Play / Pause (hanya area peta ini yang direkam)">
+        <canvas id="stage" width="1920" height="1080"></canvas>
+
+        <div class="empty-overlay" id="emptyOverlay">
+          <div class="empty-card">
+            <div class="empty-mark" aria-hidden="true">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                <polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"></polygon>
+                <line x1="9" y1="3" x2="9" y2="18"></line>
+                <line x1="15" y1="6" x2="15" y2="21"></line>
+              </svg>
+            </div>
+            <h2>Belum Ada Linimasa Dimuat</h2>
+            <p>Pilih file <code>.json</code> Google Maps Timeline atau file linimasa simpanan Anda untuk membuat video peta citra satelit.</p>
+            <button type="button" id="emptyPickBtn" class="primary">Pilih File Linimasa (.json)</button>
+            <small>Atau tarik &amp; lepas file JSON ke halaman ini.<br />Mendukung <code>semanticSegments</code>, <code>timelineObjects</code>, <code>Records.json</code>, dan file simpanan <code>.json</code>.</small>
+          </div>
+        </div>
+      </div>
+
+      <div class="live-strip">
+        <span class="trip-dot" id="liveDot"></span>
+        <span id="liveInfo" class="live-text">Belum ada data — pilih file linimasa (.json) untuk mulai.</span>
+        <span id="fpsBadge" class="fps-badge mono">-- FPS</span>
+      </div>
+
+      <div class="transport">
+        <div class="transport-btns">
+          <button type="button" id="playBtn" class="btn-icon">▶ Play</button>
+          <button type="button" id="restartBtn" class="btn-icon">↺ Ulang</button>
+        </div>
+        <input type="range" id="scrubber" min="0" max="60" step="0.05" value="0" aria-label="Timeline video" />
+        <span id="clockLabel" class="mono transport-clock">00:00.0 / 01:00.0</span>
+      </div>
+    </main>
+
+    <!-- Right (Desktop) / Bottom Deck (Mobile): Studio Controls + Fixed Record Dock -->
+    <aside class="panel">
+      <div class="panel-head">
+        <header class="panel-brand">
+          <div class="brand-row">
+            <span class="brand-dot" aria-hidden="true"></span>
+            <h1>Timeline Satelit</h1>
+          </div>
+          <p id="datasetMeta">Belum ada linimasa dimuat</p>
+        </header>
+
+        <div class="ratio-toggle" role="group" aria-label="Pilih rasio video">
+          <button type="button" id="btnLandscape" class="ratio-btn active">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"></rect></svg>
+            <span>16:9 Landscape</span>
+          </button>
+          <button type="button" id="btnPortrait" class="ratio-btn">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="2"></rect></svg>
+            <span>9:16 Portrait</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Segmented Tabs (Mobile & Tablet Only) -->
+      <nav class="panel-tabs" role="tablist" aria-label="Kategori pengaturan">
+        <button type="button" class="panel-tab active" data-tab="media" role="tab" aria-selected="true">File &amp; Musik</button>
+        <button type="button" class="panel-tab" data-tab="camera" role="tab" aria-selected="false">Kamera</button>
+        <button type="button" class="panel-tab" data-tab="style" role="tab" aria-selected="false">Tampilan</button>
+      </nav>
+
+      <div class="panel-body">
+        <!-- 1. File Linimasa & Musik Latar -->
+        <section class="ctrl-card tab-active" data-panel="media">
+          <div class="card-title">Sumber &amp; Audio</div>
+
+          <div class="media-slot">
+            <div class="media-slot-head">
+              <span class="lbl">File Linimasa (.json / .txt)</span>
+              <span class="file-pill" id="jsonFileName">Kosong</span>
+            </div>
+            <input type="file" id="jsonFile" class="sr-file" />
+            <div class="media-actions">
+              <label for="jsonFile" class="btn-picker">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+                <span>Pilih Linimasa</span>
+              </label>
+              <button type="button" id="saveJsonBtn" class="btn-sub" title="Simpan linimasa aktif ke .json">Simpan</button>
+              <button type="button" id="clearBtn" class="btn-sub btn-danger" title="Kosongkan linimasa">✕</button>
+            </div>
+            <details class="hint-details">
+              <summary>Tips pilih file di HP Android</summary>
+              <small>Pilih langsung dari <b>Penyimpanan Internal → Download</b> (hindari tab <i>Terbaru</i>). Bisa juga ubah nama <code>.json</code> menjadi <code>.txt</code> lalu pilih lagi.</small>
+            </details>
+          </div>
+
+          <div class="media-slot">
+            <div class="media-slot-head">
+              <span class="lbl">Musik Latar (Opsional)</span>
+              <span class="file-pill" id="audioFileName">Tanpa musik</span>
+            </div>
+            <input type="file" id="audioFile" class="sr-file" accept="audio/*" />
+            <div class="media-actions audio-actions">
+              <label for="audioFile" class="btn-picker btn-music">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+                <span>Pilih Musik (MP3 / WAV)</span>
+              </label>
+              <button type="button" id="clearAudioBtn" class="btn-sub btn-danger hidden" title="Hapus musik latar">✕</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- 2. Filter Periode, Kamera & Durasi -->
+        <section class="ctrl-card" data-panel="camera">
+          <div class="card-title">Periode &amp; Kamera</div>
+
+          <div class="field-grid">
+            <div class="field">
+              <label for="periodSelect">Filter Periode</label>
+              <select id="periodSelect">
+                <option value="all">Belum ada data</option>
+              </select>
+            </div>
+
+            <div class="field">
+              <label for="cameraSelect">Mode Kamera</label>
+              <select id="cameraSelect">
+                <option value="follow" selected>Ikuti Titik (Smooth 60fps)</option>
+                <option value="cinematic">Sinematik + Finale</option>
+                <option value="corridor">Fokus Area Utama</option>
+                <option value="overview">Overview Tetap</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="slider-item">
+            <div class="slider-row">
+              <label for="durationRange">Durasi Video</label>
+              <span id="durationVal" class="mono">60 dtk</span>
+            </div>
+            <input type="range" id="durationRange" min="15" max="240" step="5" value="60" />
+          </div>
+        </section>
+
+        <!-- 3. Tampilan Peta & Overlay -->
+        <section class="ctrl-card" data-panel="style">
+          <div class="card-title">Tampilan Peta</div>
+
+          <div class="slider-grid">
+            <div class="slider-item">
+              <div class="slider-row">
+                <label for="zoomRange">Zoom Kamera</label>
+                <span id="zoomVal" class="mono">0.0</span>
+              </div>
+              <input type="range" id="zoomRange" min="-1.5" max="1.5" step="0.1" value="0" />
+            </div>
+
+            <div class="slider-item">
+              <div class="slider-row">
+                <label for="spreadRange">Sebaran Garis</label>
+                <span id="spreadVal" class="mono">0.8</span>
+              </div>
+              <input type="range" id="spreadRange" min="0" max="2" step="0.1" value="0.8" />
+            </div>
+
+            <div class="slider-item slider-full">
+              <div class="slider-row">
+                <label for="dimRange">Gelapkan Peta Satelit</label>
+                <span id="dimVal" class="mono">15%</span>
+              </div>
+              <input type="range" id="dimRange" min="0" max="45" step="3" value="15" />
+            </div>
+          </div>
+
+          <div class="checks-grid">
+            <label class="chk-pill"><input type="checkbox" id="showLabels" checked /><span>Nama Daerah</span></label>
+            <label class="chk-pill"><input type="checkbox" id="showHubs" checked /><span>Lokasi Utama</span></label>
+            <label class="chk-pill"><input type="checkbox" id="showHud" /><span>HUD Video</span></label>
+          </div>
+        </section>
+      </div>
+
+      <!-- Fixed / Sticky Bottom Export & Status Dock -->
+      <div class="panel-dock">
+        <div class="dock-head">
+          <span class="lbl" id="exportTitle">Export Peta Saja (16:9 • 60fps)</span>
+          <span class="dock-badge">MP4 Siap HP</span>
+        </div>
+        <button type="button" id="recordBtn" class="record-btn">Rekam Map 16:9 (1920×1080 • 60fps)</button>
+        <div id="status">Pilih file linimasa (.json) untuk memulai.</div>
+      </div>
+    </aside>
+  </div>
+
+  <audio id="bgAudio" preload="auto"></audio>
+  <script src="trips_data.js?v=20261231_16"></script>
+  <script src="mp4_fix.js?v=20261231_16"></script>
+  <script src="app.js?v=20261231_16"></script>
+</body>
+</html>
