@@ -844,6 +844,37 @@
   const trailBox = { minWx: 0, maxWx: 1, minWy: 0, maxWy: 1, scale: 1, w: 64, h: 64 };
   let bakedCount = 0;
 
+  // Lightweight full-route overview cache for the zoomed-out opening video thumbnail (t = 0 .. introDur)
+  const previewTrailCanvas = document.createElement("canvas");
+  const previewTrailCtx = previewTrailCanvas.getContext("2d");
+  const previewBox = { scale: 1, w: 64, h: 64 };
+
+  function drawTripOntoCtx(targetCtx, tr, boxScale, minWx, minWy) {
+    const ratio = clamp(boxScale / (TILE_SIZE * Math.pow(2, 12.6)), 0.72, 1.45);
+    const offScale = tripOffScale(tr, ratio);
+    const wxArr = tr.wxArr, wyArr = tr.wyArr, oxArr = tr.oxArr, oyArr = tr.oyArr;
+    const n = tr.count;
+    if (n < 2) return;
+
+    targetCtx.beginPath();
+    targetCtx.moveTo((wxArr[0] - minWx) * boxScale + oxArr[0] * offScale, (wyArr[0] - minWy) * boxScale + oyArr[0] * offScale);
+    for (let k = 1; k < n; k++) {
+      targetCtx.lineTo((wxArr[k] - minWx) * boxScale + oxArr[k] * offScale, (wyArr[k] - minWy) * boxScale + oyArr[k] * offScale);
+    }
+
+    // Soft colored neon outer glow
+    targetCtx.strokeStyle = tr.color;
+    targetCtx.globalAlpha = 0.22;
+    targetCtx.lineWidth = 8.4 * ratio;
+    targetCtx.stroke();
+
+    // Crisp vivid neon trail core
+    targetCtx.globalAlpha = 0.84;
+    targetCtx.lineWidth = 3.1 * ratio;
+    targetCtx.stroke();
+    targetCtx.globalAlpha = 1;
+  }
+
   function initTrailCache() {
     bakedCount = 0;
     if (!activeTrips.length) return;
@@ -874,6 +905,20 @@
     trailCtx.clearRect(0, 0, trailBox.w, trailBox.h);
     trailCtx.lineCap = "round";
     trailCtx.lineJoin = "round";
+
+    // Pre-bake all routes once for crisp zoomed-out opening thumbnail (Frame 0)!
+    const MAX_PREV = IS_MOBILE ? 1280 : 1920;
+    previewBox.scale = Math.min(MAX_PREV / spanW, MAX_PREV / spanH, TILE_SIZE * Math.pow(2, 13.0));
+    previewBox.w = clamp(Math.ceil(spanW * previewBox.scale), 64, MAX_PREV);
+    previewBox.h = clamp(Math.ceil(spanH * previewBox.scale), 64, MAX_PREV);
+    previewTrailCanvas.width = previewBox.w;
+    previewTrailCanvas.height = previewBox.h;
+    previewTrailCtx.clearRect(0, 0, previewBox.w, previewBox.h);
+    previewTrailCtx.lineCap = "round";
+    previewTrailCtx.lineJoin = "round";
+    for (let i = 0; i < activeTrips.length; i++) {
+      drawTripOntoCtx(previewTrailCtx, activeTrips[i], previewBox.scale, trailBox.minWx, trailBox.minWy);
+    }
   }
 
   function tripOffScale(tr, ratio = 1) {
@@ -881,31 +926,7 @@
   }
 
   function bakeTripToCache(tr) {
-    const s = trailBox.scale;
-    const minWx = trailBox.minWx, minWy = trailBox.minWy;
-    const ratio = clamp(s / (TILE_SIZE * Math.pow(2, 12.6)), 0.72, 1.45);
-    const offScale = tripOffScale(tr, ratio);
-    const wxArr = tr.wxArr, wyArr = tr.wyArr, oxArr = tr.oxArr, oyArr = tr.oyArr;
-    const n = tr.count;
-    if (n < 2) return;
-
-    trailCtx.beginPath();
-    trailCtx.moveTo((wxArr[0] - minWx) * s + oxArr[0] * offScale, (wyArr[0] - minWy) * s + oyArr[0] * offScale);
-    for (let k = 1; k < n; k++) {
-      trailCtx.lineTo((wxArr[k] - minWx) * s + oxArr[k] * offScale, (wyArr[k] - minWy) * s + oyArr[k] * offScale);
-    }
-
-    // Soft colored neon outer glow
-    trailCtx.strokeStyle = tr.color;
-    trailCtx.globalAlpha = 0.22;
-    trailCtx.lineWidth = 8.4 * ratio;
-    trailCtx.stroke();
-
-    // Crisp vivid neon trail core
-    trailCtx.globalAlpha = 0.84;
-    trailCtx.lineWidth = 3.1 * ratio;
-    trailCtx.stroke();
-    trailCtx.globalAlpha = 1;
+    drawTripOntoCtx(trailCtx, tr, trailBox.scale, trailBox.minWx, trailBox.minWy);
   }
 
   function syncTrailCache(doneLimit) {
@@ -1119,10 +1140,11 @@
 
     const D = state.duration;
     if (state.cameraMode === "follow") {
-      introDur = Math.min(0.6, D * 0.025);
+      // Zoom-out opening thumbnail hold (~0.45s) + smooth Google-Earth dive-in to Trip #1!
+      introDur = clamp(D * 0.045, 1.9, 2.5);
       finaleDur = clamp(D * 0.11, 3.8, 6.2); // smooth zoom-out + hold showing all routes!
     } else {
-      introDur = Math.min(2.0, D * 0.05);
+      introDur = clamp(D * 0.04, 1.6, 2.2);
       finaleDur = Math.min(4.8, D * 0.12);
     }
     const activeSpan = Math.max(3, D - introDur - finaleDur);
@@ -1301,34 +1323,53 @@
     }
 
     if (mode === "corridor") {
+      const introIdx = clamp(Math.floor((introDur / Math.max(1e-5, D)) * (N - 1)), 1, N - 1);
+      const holdIdx = Math.min(introIdx - 1, Math.round(0.45 * LUT_FPS));
+      const ovZ = clamp(views.overall.zoom, 2.5, 15.5);
+      const corZ = clamp(views.corridor.zoom + zOff, 3.0, 16);
       for (let i = 0; i < N; i++) {
-        const u = i / (N - 1);
-        rawWx[i] = views.corridor.wx;
-        rawWy[i] = views.corridor.wy;
-        rawZ[i] = clamp(views.corridor.zoom + u * 0.12 + zOff, 3.0, 16);
+        if (i <= holdIdx) {
+          rawWx[i] = views.overall.wx;
+          rawWy[i] = views.overall.wy;
+          rawZ[i] = ovZ;
+        } else if (i < introIdx) {
+          const u = (i - holdIdx) / Math.max(1, introIdx - holdIdx);
+          const p = u * u * u * (u * (u * 6 - 15) + 10);
+          rawWx[i] = lerp(views.overall.wx, views.corridor.wx, p);
+          rawWy[i] = lerp(views.overall.wy, views.corridor.wy, p);
+          rawZ[i] = lerp(ovZ, corZ, p);
+        } else {
+          const u = (i - introIdx) / Math.max(1, N - 1 - introIdx);
+          rawWx[i] = views.corridor.wx;
+          rawWy[i] = views.corridor.wy;
+          rawZ[i] = clamp(corZ + u * 0.12, 3.0, 16);
+        }
       }
       camLutWx = rawWx; camLutWy = rawWy; camLutZ = rawZ; camLutLen = N;
       return;
     }
 
     if (mode === "follow") {
-      // Smoothly follow the moving travel point, pulling back naturally on fast long jumps, then zoom out cleanly at the end!
+      // Opening zoom-out thumbnail (all routes) -> smooth dive-in -> follow travel point -> finale zoom-out!
       const lookAheadFrames = Math.round(0.08 * LUT_FPS);
       const winFrames = Math.round(0.65 * LUT_FPS);
       const finaleStartT = Math.max(introDur + 0.5, D - finaleDur);
-      const finaleIdx = clamp(Math.floor((finaleStartT / Math.max(1e-5, D)) * (N - 1)), 1, N - 1);
+      const finaleIdx = clamp(Math.floor((finaleStartT / Math.max(1e-5, D)) * (N - 1)), 2, N - 1);
+      const introIdx = clamp(Math.floor((introDur / Math.max(1e-5, D)) * (N - 1)), 1, finaleIdx - 1);
+      const holdIdx = Math.min(introIdx - 1, Math.round(0.45 * LUT_FPS));
       const minFollowZ = clamp(views.overall.zoom - 0.25, 4.5, 12.2);
 
       for (let i = 0; i < N; i++) {
-        const la = Math.min(finaleIdx, i + lookAheadFrames);
+        const clampedI = clamp(i, introIdx, finaleIdx);
+        const la = Math.min(finaleIdx, clampedI + lookAheadFrames);
         rawWx[i] = headWx[la];
         rawWy[i] = headWy[la];
 
         // Measure local travel span around tick i to choose ideal drone zoom
-        const j0 = Math.max(0, Math.min(i, finaleIdx) - winFrames);
-        const j1 = Math.min(finaleIdx, i + winFrames);
-        let mnX = headWx[Math.min(i, finaleIdx)], mxX = mnX;
-        let mnY = headWy[Math.min(i, finaleIdx)], mxY = mnY;
+        const j0 = Math.max(introIdx, clampedI - winFrames);
+        const j1 = Math.min(finaleIdx, clampedI + winFrames);
+        let mnX = headWx[clampedI], mxX = mnX;
+        let mnY = headWy[clampedI], mxY = mnY;
         for (let j = j0; j <= j1; j += 3) {
           if (headWx[j] < mnX) mnX = headWx[j];
           if (headWx[j] > mxX) mxX = headWx[j];
@@ -1348,8 +1389,8 @@
       let smWy = gaussianSmooth1D(gaussianSmooth1D(rawWy, 0.28 * LUT_FPS), 0.20 * LUT_FPS);
       const smZ = gaussianSmooth1D(gaussianSmooth1D(rawZ, 0.80 * LUT_FPS), 0.50 * LUT_FPS);
 
-      // Safe-zone clamp ONLY during active travel (before finale zoom-out!)
-      for (let i = 0; i < finaleIdx; i++) {
+      // Safe-zone clamp ONLY during active travel [introIdx .. finaleIdx]
+      for (let i = introIdx; i < finaleIdx; i++) {
         const scale = TILE_SIZE * Math.pow(2, smZ[i]);
         const maxDx = (W * 0.25) / scale;
         const maxDy = (H * 0.25) / scale;
@@ -1363,13 +1404,43 @@
       smWx = gaussianSmooth1D(smWx, 0.10 * LUT_FPS);
       smWy = gaussianSmooth1D(smWy, 0.10 * LUT_FPS);
 
+      // Opening Zoom-Out Thumbnail (0 .. holdIdx) + Smooth Google-Earth Dive-In (holdIdx .. introIdx)
+      const ovWx = views.overall.wx;
+      const ovWy = views.overall.wy;
+      const ovZ = clamp(views.overall.zoom, 2.5, 15.5);
+      const landWx = smWx[introIdx];
+      const landWy = smWy[introIdx];
+      const landZ = smZ[introIdx];
+      const diveSpan = Math.max(1, introIdx - holdIdx);
+
+      for (let i = 0; i <= introIdx; i++) {
+        if (i <= holdIdx) {
+          smWx[i] = ovWx;
+          smWy[i] = ovWy;
+          smZ[i] = ovZ;
+        } else {
+          const u = (i - holdIdx) / diveSpan;
+          const p = u * u * u * (u * (u * 6 - 15) + 10);
+          const z = lerp(ovZ, landZ, p);
+          // Zoom-proportional pan (Google Earth dive-in: pan mostly while high, settle gently as zooming in!)
+          let panP = p;
+          if (landZ > ovZ + 0.08) {
+            const denom = 1 - Math.pow(2, ovZ - landZ);
+            panP = clamp((1 - Math.pow(2, ovZ - z)) / denom, 0, 1);
+          }
+          smWx[i] = lerp(ovWx, landWx, panP);
+          smWy[i] = lerp(ovWy, landWy, panP);
+          smZ[i] = z;
+        }
+      }
+
       // Grand Finale: smooth cinematic drone zoom-out to show ALL routes!
       const startWx = smWx[finaleIdx];
       const startWy = smWy[finaleIdx];
       const startZ = smZ[finaleIdx];
-      const targetWx = views.overall.wx;
-      const targetWy = views.overall.wy;
-      const targetZ = clamp(views.overall.zoom, 2.5, 15.5); // full bounding box so every single route fits cleanly
+      const targetWx = ovWx;
+      const targetWy = ovWy;
+      const targetZ = ovZ; // full bounding box so every single route fits cleanly
       const zoomOutSpan = Math.max(1, Math.round((N - 1 - finaleIdx) * 0.62));
       const holdSpan = Math.max(1, N - 1 - finaleIdx - zoomOutSpan);
 
@@ -1405,21 +1476,18 @@
       return;
     }
 
-    // "cinematic" mode
+    // "cinematic" mode (starts zoomed-out at views.overall for opening thumbnail!)
+    const cinIntroIdx = clamp(Math.floor((introDur / Math.max(1e-5, D)) * (N - 1)), 1, N - 1);
+    const cinHoldIdx = Math.min(cinIntroIdx - 1, Math.round(0.45 * LUT_FPS));
     for (let i = 0; i < N; i++) {
       const t = (i / (N - 1)) * D;
       const inFinale = t >= D - finaleDur;
       const inIntro = t < introDur;
       const a = findActiveTrip(t);
-      if (inFinale) {
+      if (inFinale || inIntro || a.idx < 0) {
         rawWx[i] = views.overall.wx;
         rawWy[i] = views.overall.wy;
-        rawZ[i] = clamp(views.overall.zoom + zOff, 2.5, 15.8);
-      } else if (inIntro || a.idx < 0) {
-        const base = activeTrips.length <= 6 ? views.overall : views.corridor;
-        rawWx[i] = base.wx;
-        rawWy[i] = base.wy;
-        rawZ[i] = clamp(base.zoom - 0.35 + (t / Math.max(0.1, introDur)) * 0.35 + zOff, 2.5, 15.8);
+        rawZ[i] = clamp(views.overall.zoom + (inFinale ? zOff : 0), 2.5, 15.8);
       } else {
         const tr = activeTrips[a.idx];
         if (tr.isFar || activeTrips.length <= 6) {
@@ -1433,9 +1501,27 @@
         }
       }
     }
-    camLutWx = gaussianSmooth1D(rawWx, 0.9 * LUT_FPS);
-    camLutWy = gaussianSmooth1D(rawWy, 0.9 * LUT_FPS);
-    camLutZ = gaussianSmooth1D(rawZ, 1.0 * LUT_FPS);
+    const cSmWx = gaussianSmooth1D(rawWx, 0.75 * LUT_FPS);
+    const cSmWy = gaussianSmooth1D(rawWy, 0.75 * LUT_FPS);
+    const cSmZ = gaussianSmooth1D(rawZ, 0.85 * LUT_FPS);
+    // Keep Frame 0 .. cinHoldIdx pinned crisply to views.overall for the zoomed-out opening thumbnail!
+    const cinOvZ = clamp(views.overall.zoom, 2.5, 15.5);
+    for (let i = 0; i <= cinIntroIdx; i++) {
+      if (i <= cinHoldIdx) {
+        cSmWx[i] = views.overall.wx;
+        cSmWy[i] = views.overall.wy;
+        cSmZ[i] = cinOvZ;
+      } else {
+        const u = (i - cinHoldIdx) / Math.max(1, cinIntroIdx - cinHoldIdx);
+        const p = u * u * u * (u * (u * 6 - 15) + 10);
+        cSmWx[i] = lerp(views.overall.wx, cSmWx[cinIntroIdx], p);
+        cSmWy[i] = lerp(views.overall.wy, cSmWy[cinIntroIdx], p);
+        cSmZ[i] = lerp(cinOvZ, cSmZ[cinIntroIdx], p);
+      }
+    }
+    camLutWx = cSmWx;
+    camLutWy = cSmWy;
+    camLutZ = cSmZ;
     camLutLen = N;
   }
 
@@ -1527,6 +1613,35 @@
     ctx.save();
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
+
+    // 0. Opening zoom-out thumbnail preview: show ALL routes glowing at Frame 0, then dissolve smoothly during dive-in!
+    if (active.idx < 0 && previewTrailCanvas.width > 0 && previewTrailCanvas.height > 0) {
+      const introHold = Math.min(0.45, introDur * 0.28);
+      const fadeSpan = Math.max(0.25, (introDur - introHold) * 0.68);
+      const u = t <= introHold ? 0 : clamp((t - introHold) / fadeSpan, 0, 1);
+      const previewAlpha = (1 - u) * (1 - u);
+      if (previewAlpha > 0.008) {
+        const ix0 = Math.max(trailBox.minWx, viewL);
+        const ix1 = Math.min(trailBox.maxWx, viewR);
+        const iy0 = Math.max(trailBox.minWy, viewT);
+        const iy1 = Math.min(trailBox.maxWy, viewB);
+        if (ix1 > ix0 && iy1 > iy0) {
+          const sx = clamp((ix0 - trailBox.minWx) * previewBox.scale, 0, previewTrailCanvas.width - 1);
+          const sy = clamp((iy0 - trailBox.minWy) * previewBox.scale, 0, previewTrailCanvas.height - 1);
+          const sw = clamp((ix1 - ix0) * previewBox.scale, 0, previewTrailCanvas.width - sx);
+          const sh = clamp((iy1 - iy0) * previewBox.scale, 0, previewTrailCanvas.height - sy);
+          const dx = HALF_W + (ix0 - camWx) * scale;
+          const dy = HALF_H + (iy0 - camWy) * scale;
+          const dw = (ix1 - ix0) * scale;
+          const dh = (iy1 - iy0) * scale;
+          if (sw >= 0.5 && sh >= 0.5 && dw > 0 && dh > 0) {
+            ctx.globalAlpha = previewAlpha;
+            try { ctx.drawImage(previewTrailCanvas, sx, sy, sw, sh, dx, dy, dw, dh); } catch (_) {}
+            ctx.globalAlpha = 1;
+          }
+        }
+      }
+    }
 
     // 1. All completed trips blitted in ONE single GPU drawImage() call!
     const doneLimit = active.finished ? nTrips : Math.max(0, active.idx);
@@ -1768,12 +1883,41 @@
     }
 
     const monthly = isMonthlyHud();
-    const primaryDateText = monthly ? fmtMonthYear(curDateMs) : fmtDateOnlyFull(curDateMs);
+    const introHold = Math.min(0.45, introDur * 0.28);
+    const introMid = introHold + (introDur - introHold) * 0.52;
+    const inOpeningThumb = active.idx < 0 && t < introMid;
+    let hudAlpha = 1;
+    if (active.idx < 0) {
+      if (inOpeningThumb) {
+        hudAlpha = t <= introHold ? 1 : clamp(1 - (t - introHold) / Math.max(0.15, introMid - introHold), 0, 1);
+      } else {
+        hudAlpha = clamp((t - introMid) / Math.max(0.15, introDur - introMid), 0, 1);
+      }
+      if (hudAlpha <= 0.01) return;
+    }
+    let primaryDateText = monthly ? fmtMonthYear(curDateMs) : fmtDateOnlyFull(curDateMs);
+    if (inOpeningThumb) {
+      curDistM = totalDistM;
+      doneCount = activeTrips.length;
+      daysCount = totalActiveDays;
+      monthsCount = totalActiveMonths;
+      const firstMs = activeTrips[0].startMs;
+      const lastMs = activeTrips[activeTrips.length - 1].endMs;
+      const d0 = new Date(firstMs), d1 = new Date(lastMs);
+      if (d0.getFullYear() === d1.getFullYear() && d0.getMonth() === d1.getMonth()) {
+        primaryDateText = fmtMonthYear(firstMs);
+      } else if (d0.getFullYear() === d1.getFullYear()) {
+        primaryDateText = `${BULAN[d0.getMonth()]} – ${BULAN[d1.getMonth()]} ${d1.getFullYear()}`;
+      } else {
+        primaryDateText = `${BULAN[d0.getMonth()]} ${d0.getFullYear()} – ${BULAN[d1.getMonth()]} ${d1.getFullYear()}`;
+      }
+    }
     const isPortraitHud = W < 1200;
 
     // Portrait HUD: minimalis tanpa background sama sekali (Total Jarak -> Tanggal / Bulan -> Daerah)
     if (isPortraitHud) {
       ctx.save();
+      ctx.globalAlpha = hudAlpha;
       ctx.textAlign = "center";
       ctx.textBaseline = "top";
       ctx.lineJoin = "round";
@@ -1804,7 +1948,7 @@
 
       // 3. Nama tempat / daerah yang sedang dilalui
       let placeLabel = "";
-      if (active.finished) {
+      if (active.finished || inOpeningThumb) {
         const midArea = formatPlaceDisplay(nearestPlaceName(views.overall.wx, views.overall.wy, 0.008));
         placeLabel = midArea ? `Semua Rute • ${midArea}` : "Semua Rute";
       } else {
@@ -1837,6 +1981,7 @@
     };
 
     ctx.save();
+    ctx.globalAlpha = hudAlpha;
     ctx.textBaseline = "top";
     ctx.lineJoin = "round";
     ctx.shadowColor = "rgba(0, 0, 0, 0.82)";
@@ -1846,7 +1991,7 @@
 
     // Live place name for Landscape HUD
     let landPlace = "";
-    if (active.finished) {
+    if (active.finished || inOpeningThumb) {
       const midArea = formatPlaceDisplay(nearestPlaceName(views.overall.wx, views.overall.wy, 0.008));
       landPlace = midArea ? `Semua Rute • ${midArea}` : "Semua Rute";
     } else {
@@ -1859,9 +2004,11 @@
     // Top-left floating text (editorial monochrome, tanpa kotak background)
     ctx.textAlign = "left";
     drawOutlinedText(primaryDateText, 48, 38, '700 34px "Inter", system-ui, sans-serif', "#f5f2eb", 6.5);
-    const subClock = monthly
-      ? (landPlace ? `Bulan ${monthsCount}/${Math.max(1, totalActiveMonths)}  •  ${landPlace}` : `Bulan ${monthsCount} dari ${Math.max(1, totalActiveMonths)}`)
-      : (landPlace ? `${fmtClock(curDateMs)}  •  ${landPlace}` : fmtClock(curDateMs));
+    const subClock = inOpeningThumb
+      ? (landPlace || `${activeTrips.length} Perjalanan`)
+      : monthly
+        ? (landPlace ? `Bulan ${monthsCount}/${Math.max(1, totalActiveMonths)}  •  ${landPlace}` : `Bulan ${monthsCount} dari ${Math.max(1, totalActiveMonths)}`)
+        : (landPlace ? `${fmtClock(curDateMs)}  •  ${landPlace}` : fmtClock(curDateMs));
     drawOutlinedText(subClock, 48, 82, '600 21px "JetBrains Mono", Consolas, monospace', "#dcd7cc", 5);
     if (curTrip) {
       ctx.fillStyle = curTrip.color;
@@ -1985,12 +2132,12 @@
       drawHud(cam, t, active);
     }
 
-    // 7. Gentle start/end fade (only when trips are loaded)
+    // 7. Gentle end fade-out only (Frame 0 stays 100% bright & crisp as the zoomed-out video thumbnail!)
     if (activeTrips.length) {
       const D = state.duration;
-      const f = Math.max(clamp(1 - t / 0.35, 0, 1), clamp((t - (D - 0.45)) / 0.45, 0, 1));
+      const f = clamp((t - (D - 0.42)) / 0.42, 0, 1);
       if (f > 0.005) {
-        ctx.fillStyle = `rgba(4, 7, 13, ${f})`;
+        ctx.fillStyle = `rgba(10, 10, 9, ${f})`;
         ctx.fillRect(0, 0, W, H);
       }
     }
@@ -2746,15 +2893,15 @@
       state.dirty = true;
       setStatus(`Memuat peta satelit untuk ${parsed.trips.length} perjalanan (${fmtKm(totalDistM)} km)…`);
 
-      // Warm coarse base pyramid + overview + Frame-0 tiles FIRST so the satellite map is visible from Frame 0!
-      const cam0 = sampleCameraLUT(0);
+      // Warm coarse base pyramid + overview (Frame 0 thumbnail!) + dive-in landing tiles FIRST
+      const camStart = sampleCameraLUT(introDur);
       const zCoarse = clamp(Math.floor(views.overall.zoom) - 1, 2, 7);
       const zOver = clamp(Math.round(views.overall.zoom), 3, 10);
-      const zStart = clamp(tileZoomForCam(cam0.zoom) - 1, 3, 12);
+      const zStart = clamp(tileZoomForCam(camStart.zoom) - 1, 3, 12);
       await warmBaseTilesForView([
         { cam: { wx: views.overall.wx, wy: views.overall.wy, zoom: zCoarse }, z: zCoarse, priority: 100 },
-        { cam: { wx: views.overall.wx, wy: views.overall.wy, zoom: zOver }, z: zOver, priority: 90 },
-        { cam: cam0, z: zStart, priority: 85 },
+        { cam: { wx: views.overall.wx, wy: views.overall.wy, zoom: zOver }, z: zOver, priority: 95 },
+        { cam: camStart, z: zStart, priority: 85 },
       ], 2500);
 
       restart();
